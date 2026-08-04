@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monopoli Sejarah VOC</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Cinzel+Decorative:wght@400;700;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --parchment: #ecdcb4;
+            --parchment-light: #f6ecd2;
+            --ink: #3b2412;
+            --ink-soft: #5a3a22;
+            --leather: #6b4226;
+            --leather-dark: #402713;
+            --brass: #b8860b;
+            --brass-light: #d4a72c;
+            --wax-red: #7a2116;
+            --forest: #3c5233;
+            --steel-blue: #2e4d5e;
+            --shadow-deep: rgba(30, 16, 5, 0.55);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'EB Garamond', Georgia, serif;
+            text-align: center;
+            color: var(--ink);
+            margin: 0;
+            padding: 22px 15px 40px;
+            min-height: 100vh;
+            background-color: var(--parchment);
+            background-image:
+                radial-gradient(ellipse at 15% 20%, rgba(139, 94, 40, 0.18) 0%, transparent 45%),
+                radial-gradient(ellipse at 85% 75%, rgba(101, 67, 33, 0.22) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 100%, rgba(80, 50, 20, 0.18) 0%, transparent 55%),
+                repeating-linear-gradient(0deg, rgba(90,58,34,0.035) 0px, rgba(90,58,34,0.035) 1px, transparent 1px, transparent 3px);
+            background-attachment: fixed;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Cinzel Decorative', 'EB Garamond', serif;
+            color: var(--ink);
+            letter-spacing: 0.5px;
+        }
+
+        .eyebrow {
+            font-family: 'UnifrakturMaguntia', cursive;
+            display: block;
+            font-size: 15px;
+            color: var(--wax-red);
+            letter-spacing: 1px;
+            margin-bottom: 2px;
+        }
+
+        button {
+            font-family: 'EB Garamond', serif;
+            padding: 10px 22px;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            cursor: pointer;
+            color: var(--parchment-light);
+            background: linear-gradient(180deg, var(--leather) 0%, var(--leather-dark) 100%);
+            border: 1px solid #26150a;
+            border-radius: 3px;
+            margin: 5px;
+            box-shadow: 0 2px 0 #1c0f06, 0 4px 6px var(--shadow-deep), inset 0 1px 0 rgba(255,255,255,0.15);
+            text-shadow: 0 1px 1px rgba(0,0,0,0.5);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 0 #1c0f06, 0 6px 10px var(--shadow-deep); }
+        button:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #1c0f06; }
+        button:disabled { background: #a1887f; color: #e4d8c8; cursor: not-allowed; box-shadow: none; border-color: #8d7666; }
+
+        .modal {
+            position: fixed; top:0; left:0; width:100%; height:100%;
+            background: radial-gradient(ellipse at center, rgba(20,10,4,0.75) 0%, rgba(10,5,2,0.92) 100%);
+            z-index:100; display:flex; align-items:center; justify-content:center; flex-direction:column;
+            backdrop-filter: blur(1px);
+        }
+        .modal-box {
+            font-family: 'EB Garamond', serif;
+            background: var(--parchment-light);
+            background-image: radial-gradient(ellipse at 20% 15%, rgba(139,94,40,0.15) 0%, transparent 50%),
+                               radial-gradient(ellipse at 80% 85%, rgba(101,67,33,0.15) 0%, transparent 50%);
+            padding: 28px 25px;
+            border-radius: 4px;
+            border: 2px solid var(--ink-soft);
+            outline: 6px double var(--brass);
+            outline-offset: -10px;
+            width: 320px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+        }
+        .modal-box h1, .modal-box h2, .modal-box h3 { margin-top: 4px; }
+
+        .papan {
+            display: grid;
+            grid-template-columns: repeat(11, 1fr);
+            grid-template-rows: repeat(11, 1fr);
+            width: 660px;
+            max-width: 94vw;
+            aspect-ratio: 1/1;
+            margin: 0 auto;
+            border: 10px solid;
+            border-image: linear-gradient(135deg, var(--brass-light), var(--leather-dark) 40%, var(--brass-light) 60%, var(--leather-dark)) 1;
+            background-color: var(--parchment-light);
+            background-image: radial-gradient(ellipse at 20% 20%, rgba(139,94,40,0.15) 0%, transparent 45%),
+                               radial-gradient(ellipse at 80% 80%, rgba(101,67,33,0.18) 0%, transparent 45%);
+            position: relative;
+            box-shadow: 0 12px 35px var(--shadow-deep), inset 0 0 0 2px var(--ink-soft);
+        }
+        .kotak {
+            border: 1px solid rgba(90, 58, 34, 0.45);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'EB Garamond', serif;
+            font-size: 9.5px; font-weight: 700; letter-spacing: 0.3px;
+            position: relative; text-align: center; flex-direction: column;
+            color: var(--ink);
+            text-transform: uppercase;
+        }
+        .tengah {
+            grid-column: 2 / 11; grid-row: 2 / 11;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-image:
+                repeating-conic-gradient(from 0deg, rgba(184,134,11,0.06) 0deg 11.25deg, transparent 11.25deg 22.5deg);
+            border: 1px solid rgba(90,58,34,0.3);
+        }
+        .tengah h1 {
+            font-family: 'UnifrakturMaguntia', cursive;
+            font-size: 46px !important;
+            margin: 0 !important;
+            color: var(--wax-red) !important;
+            text-shadow: 1px 1px 0 rgba(0,0,0,0.15);
+        }
+
+        .start   { background-color: #cddbb0; }
+        .kuis    { background-color: #e8c96b; }
+        .kartu   { background-color: #d9a15c; }
+        .penjara { background-color: #b25a4a; color: var(--parchment-light) !important; }
+
+        .pion {
+            width: 19px; height: 19px; border-radius: 50%; position: absolute; z-index: 10;
+            border: 2px solid var(--parchment-light);
+            box-shadow: 1px 1px 4px rgba(0,0,0,0.6), inset 0 -2px 3px rgba(0,0,0,0.25);
+            font-size: 9px; color: white; line-height: 17px; text-align: center;
+            font-family: 'EB Garamond', serif; font-weight: 700;
+        }
+        .pemilik-bar { width: 100%; height: 5px; position: absolute; bottom: 0; left: 0; }
+        .bintang-bar { position: absolute; top: 2px; font-size: 8px; color: var(--wax-red); }
+
+        .header {
+            background: var(--parchment-light);
+            background-image: radial-gradient(ellipse at 30% 20%, rgba(139,94,40,0.15) 0%, transparent 50%);
+            padding: 14px 26px;
+            border: 2px solid var(--ink-soft);
+            outline: 4px double var(--brass);
+            outline-offset: -8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 18px;
+            box-shadow: 0 8px 24px var(--shadow-deep);
+        }
+        .header h2 { margin: 3px 0 8px; font-size: 26px; }
+        #infoGiliran { font-family: 'EB Garamond', serif; font-weight: 700; }
+
+        #logAktivitas { font-family: 'EB Garamond', serif; }
+        #daftarPemain { font-family: 'EB Garamond', serif; }
+
+        input[type="text"], select {
+            font-family: 'EB Garamond', serif;
+            font-size: 15px;
+            background: var(--parchment);
+            border: 1px solid var(--ink-soft);
+            border-radius: 2px;
+            padding: 8px;
+        }
+        input[type="text"]:focus, select:focus { outline: 2px solid var(--brass); }
+
+    </style>
+</head>
+<body>
+
+    <div id="modalLobi" class="modal">
+        <div class="modal-box">
+            <span class="eyebrow">Vereenigde Oostindische Compagnie</span>
+            <h2>Lobi Monopoli VOC</h2>
+            <input type="text" id="inputNama" placeholder="Nama Kamu" style="width:90%; padding:8px; margin-bottom:10px;"><br>
+            <input type="text" id="inputRoom" placeholder="Kode Room" style="width:90%; padding:8px; margin-bottom:10px;"><br>
+            <div style="margin-bottom:15px; text-align:left; padding-left:5px;">
+                <label for="selectLevel" style="font-size:14px; font-weight:bold;">Tingkatan:</label><br>
+                <select id="selectLevel" style="width:90%; margin-top:4px;">
+                    <option value="easy">Easy (1 Dadu - Soal Mudah)</option>
+                    <option value="normal" selected>Normal (2 Dadu - Soal Sedang)</option>
+                    <option value="hard">Hard (3 Dadu - Soal Sulit)</option>
+                </select>
+            </div>
+            <button id="btnMain">Ikut Bermain</button>
+            <button id="btnNonton" style="background: linear-gradient(180deg, #6d6355 0%, #4a4237 100%);">Nonton</button>
+        </div>
+    </div>
+
+    <!-- Modal Pop-up Kuis Utama -->
+    <div id="modalKuis" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; justify-content: center; align-items: center; backdrop-filter: blur(2px);">
+        <div class="modal-box" style="width: 400px;">
+            <h2 style="color: #d9534f; margin-top: 0; font-family: 'Cinzel Decorative', serif;">❓ TANTANGAN KUIS VOC</h2>
+            <p id="timerKuisText" style="font-weight: bold; color: #b8860b; font-size: 18px;">Sisa Waktu: 25 detik</p>
+            <p id="teksPertanyaan" style="font-size: 17px; margin: 20px 0; font-weight: bold; font-family: 'EB Garamond', serif;"></p>
+            <div id="containerPilihan" style="display: flex; flex-direction: column; gap: 8px;">
+                <!-- Tombol pilihan ganda akan otomatis masuk di sini -->
+            </div>
+        </div>
+    </div>
+
+    <div id="modalKartu" class="modal" style="display: none;">
+        <div class="modal-box">
+            <h2 style="color:#7a2116; font-family:'Cinzel Decorative', serif; font-size:19px;">KARTU KESEMPATAN</h2>
+            <p id="teksKartu" style="font-size:18px; font-weight:bold;"></p>
+            <button onclick="document.getElementById('modalKartu').style.display='none'">Tutup & Lanjut</button>
+        </div>
+    </div>
+
+    <div id="modalBeli" class="modal" style="display: none;">
+        <div class="modal-box">
+            <h3>Beli Properti?</h3>
+            <p id="teksBeli"></p>
+            <button onclick="jawabBeli(true)" style="background: linear-gradient(180deg, #4f7a3a 0%, #2f4a22 100%);">Ya, Beli (150 G)</button>
+            <button onclick="jawabBeli(false)" style="background: linear-gradient(180deg, #8a3226 0%, #5c1f16 100%);">Lewati</button>
+        </div>
+    </div>
+
+    <div id="modalUpgrade" class="modal" style="display: none;">
+        <div class="modal-box">
+            <h3>Bangun Fasilitas?</h3>
+            <p id="teksUpgrade"></p>
+            <button onclick="jawabUpgrade(true)" style="background: linear-gradient(180deg, #2e5d78 0%, #1c3a4c 100%);">Upgrade (100 G)</button>
+            <button onclick="jawabUpgrade(false)" style="background: linear-gradient(180deg, #8a3226 0%, #5c1f16 100%);">Batal</button>
+        </div>
+    </div>
+
+    <div id="modalMenang" class="modal" style="display: none;">
+        <div class="modal-box">
+            <h1 style="color:#2f4a22;">🏆 PERMAINAN SELESAI 🏆</h1>
+            <h2 id="teksMenang"></h2>
+            <p>Pemain lain telah kehabisan uang!</p>
+            <button onclick="location.reload()">Main Lagi</button>
+        </div>
+    </div>
+
+    <div class="header">
+        <span class="eyebrow">Anno 1602</span>
+        <h2 style="margin:5px 0;">Monopoli VOC</h2>
+        <div>Giliran: <strong id="infoGiliran" style="color:#7a2116;">-</strong></div>
+        <div style="margin-top:5px;">
+            <button id="btnMulai" style="background: linear-gradient(180deg, #2e5d78 0%, #1c3a4c 100%); display: none;">Mulai Game</button>
+            <button id="btnDadu" disabled style="display: none;">Lempar Dadu!</button>
+        </div>
+    </div>
+
+    <div class="papan" id="papan">
+        <div class="tengah">
+            <h1 style="font-family:'UnifrakturMaguntia', cursive; font-size:46px; margin:0; color:#7a2116;">VOC</h1>
+            <p id="logAktivitas" style="font-weight:bold; color:#7a2116; font-style:italic;">Menunggu pemain...</p>
+            <div id="daftarPemain" style="font-size:12px; margin-top:10px; text-align:left;"></div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const warnaPion = ['#7a2116', '#2e5d78', '#3c5233', '#b8860b', '#5c3a6b'];
+        const papan = document.getElementById('papan');
+
+        for (let i = 0; i < 40; i++) {
+            const kotak = document.createElement('div');
+            kotak.className = 'kotak';
+            kotak.id = 'kotak-' + i;
+            
+            if (i === 0) { kotak.innerText = "START"; kotak.classList.add('start'); }
+            else if ([2, 17, 33].includes(i)) { kotak.innerText = "KUIS VOC"; kotak.classList.add('kuis'); }
+            else if ([7, 22, 36].includes(i)) { kotak.innerText = "KARTU"; kotak.classList.add('kartu'); }
+            else if (i === 10) { kotak.innerText = "PENJARA\n(Visit)"; kotak.classList.add('penjara'); }
+            else if (i === 20) { kotak.innerText = "PARKIR\nBEBAS"; }
+            else if (i === 30) { kotak.innerText = "MASUK\nPENJARA"; kotak.classList.add('penjara'); kotak.style.color = 'white'; }
+            else { kotak.innerText = "Petak " + i; }
+
+            const bar = document.createElement('div'); bar.className = 'pemilik-bar'; bar.id = 'bar-' + i;
+            const star = document.createElement('div'); star.className = 'bintang-bar'; star.id = 'star-' + i;
+            kotak.appendChild(bar); kotak.appendChild(star);
+
+            if (i <= 10) { kotak.style.gridRow = "1"; kotak.style.gridColumn = (i + 1); }
+            else if (i <= 19) { kotak.style.gridColumn = "11"; kotak.style.gridRow = (i - 10 + 1); }
+            else if (i <= 30) { kotak.style.gridRow = "11"; kotak.style.gridColumn = (11 - (i - 20)); }
+            else { kotak.style.gridColumn = "1"; kotak.style.gridRow = (10 - (i - 31)); }
+            papan.appendChild(kotak);
+        }
+
+        document.getElementById('btnMain').onclick = () => {
+            const nama = document.getElementById('inputNama').value || "Pemain";
+            const room = document.getElementById('inputRoom').value || "VOC1";
+            const level = document.getElementById('selectLevel').value;
+            socket.emit('joinRoom', { nama, room, role: 'PLAYER', level });
+            document.getElementById('modalLobi').style.display = 'none';
+        }
+        
+        document.getElementById('btnNonton').onclick = () => {
+            const nama = document.getElementById('inputNama').value || "Penonton";
+            const room = document.getElementById('inputRoom').value || "VOC1";
+            socket.emit('joinRoom', { nama, room, role: 'SPECTATOR' });
+            document.getElementById('modalLobi').style.display = 'none';
+        }
+
+        document.getElementById('btnMulai').onclick = () => {
+            socket.emit('mulaiGame');
+        };
+
+        document.getElementById('btnDadu').onclick = () => {
+            socket.emit('lemparDadu');
+            document.getElementById('btnDadu').disabled = true;
+        };
+
+        socket.on('updateLayar', (room) => {
+            if (room.status === 'WAITING') {
+                document.getElementById('btnMulai').style.display = 'inline-block';
+                document.getElementById('btnDadu').style.display = 'none';
+                document.getElementById('infoGiliran').innerText = "Menunggu dimulai...";
+            } else if (room.status === 'PLAYING') {
+                document.getElementById('btnMulai').style.display = 'none';
+                document.getElementById('btnDadu').style.display = 'inline-block';
+                
+                const p = room.players[room.turnIndex];
+                if (p) {
+                    document.getElementById('infoGiliran').innerText = `${p.nama} (${p.level.toUpperCase()})`;
+                    document.getElementById('btnDadu').disabled = (p.id !== socket.id);
+                }
+            }
+
+            let htmlPemain = "<b>Pemain Aktif:</b><br>";
+            room.players.forEach((player, idx) => {
+                htmlPemain += `<span style="color:${warnaPion[idx % warnaPion.length]}">●</span> ${player.nama} [${player.level.toUpperCase()}]: <b>${player.uang} G</b><br>`;
+            });
+            document.getElementById('daftarPemain').innerHTML = htmlPemain;
+
+            document.querySelectorAll('.pion').forEach(el => el.remove());
+            document.querySelectorAll('.pemilik-bar').forEach(el => el.style.backgroundColor = 'transparent');
+            document.querySelectorAll('.bintang-bar').forEach(el => el.innerText = ''); 
+
+            for (let posisi in room.kepemilikan) {
+                const tanah = room.kepemilikan[posisi];
+                const indexPemilik = room.players.findIndex(pl => pl.id === tanah.pemilik);
+                if (indexPemilik !== -1) {
+                    document.getElementById('bar-' + posisi).style.backgroundColor = warnaPion[indexPemilik % warnaPion.length];
+                    document.getElementById('star-' + posisi).innerText = '★'.repeat(tanah.level);
+                }
+            }
+
+            room.players.forEach((player, idx) => {
+                const pion = document.createElement('div');
+                pion.className = 'pion';
+                pion.innerText = player.nama.substring(0,2).toUpperCase();
+                pion.style.backgroundColor = warnaPion[idx % warnaPion.length];
+                document.getElementById('kotak-' + player.posisi).appendChild(pion);
+            });
+        });
+
+        socket.on('tawarkanBeli', (data) => {
+            document.getElementById('teksBeli').innerText = `Ingin membeli Petak ${data.posisi}?`;
+            document.getElementById('modalBeli').style.display = 'flex';
+        });
+        function jawabBeli(keputusan) { socket.emit('prosesBeli', keputusan); document.getElementById('modalBeli').style.display = 'none'; }
+
+        socket.on('tawarkanUpgrade', (data) => {
+            document.getElementById('teksUpgrade').innerText = `Tingkatkan fasilitas ke Level ${data.levelNext}? Sewa akan naik drastis!`;
+            document.getElementById('modalUpgrade').style.display = 'flex';
+        });
+        function jawabUpgrade(keputusan) { socket.emit('prosesUpgrade', keputusan); document.getElementById('modalUpgrade').style.display = 'none'; }
+
+        socket.on('tampilkanKartu', (teks) => {
+            document.getElementById('teksKartu').innerText = teks;
+            document.getElementById('modalKartu').style.display = 'flex';
+        });
+
+        /* ========================================= */
+        /* LOGIK KUIS BARU (TIMER & JAWAB)           */
+        /* ========================================= */
+        let kuisInterval = null;
+
+        socket.on('tampilkanKuis', (data) => {
+            let soal = data.soal;
+            let sisaWaktu = data.waktu || 25; 
+
+            // Munculkan Modal Kuis
+            let modal = document.getElementById('modalKuis');
+            modal.style.display = 'flex';
+
+            // Masukkan teks soal
+            document.getElementById('teksPertanyaan').innerText = `[${soal.level}] ${soal.pertanyaan}`;
+
+            // Bangun ulang tombol pilihan ganda
+            let container = document.getElementById('containerPilihan');
+            container.innerHTML = '';
+            
+            soal.pilihan.forEach((pilihanTeks, index) => {
+                let btn = document.createElement('button');
+                btn.innerText = pilihanTeks;
+                btn.style.width = '100%';
+                btn.onclick = () => {
+                    if (kuisInterval) clearInterval(kuisInterval);
+                    modal.style.display = 'none';
+                    socket.emit('jawabKuis', { idSoal: soal.id, indeksJawaban: index });
+                };
+                container.appendChild(btn);
+            });
+
+            // Urus Timer
+            let timerText = document.getElementById('timerKuisText');
+            if (kuisInterval) clearInterval(kuisInterval);
+
+            kuisInterval = setInterval(() => {
+                sisaWaktu--;
+                if (timerText) timerText.innerText = `Sisa Waktu: ${sisaWaktu} detik`;
+
+                if (sisaWaktu <= 0) {
+                    clearInterval(kuisInterval);
+                    modal.style.display = 'none';
+                    socket.emit('jawabKuis', { idSoal: soal.id, indeksJawaban: -99 }); // Waktu habis dianggap salah
+                }
+            }, 1000);
+        });
+        /* ========================================= */
+
+        socket.on('gameSelesai', (namaPemenang) => {
+            document.getElementById('teksMenang').innerText = `PEMENANG: ${namaPemenang.toUpperCase()}`;
+            document.getElementById('modalMenang').style.display = 'flex';
+        });
+
+        socket.on('logAktivitas', (teks) => document.getElementById('logAktivitas').innerText = teks );
+    </script>
+</body>
+</html>
