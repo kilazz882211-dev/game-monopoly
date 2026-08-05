@@ -76,6 +76,24 @@
         button:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #1c0f06; }
         button:disabled { background: #a1887f; color: #e4d8c8; cursor: not-allowed; box-shadow: none; border-color: #8d7666; }
 
+        /* TOMBOL KELUAR (POJOK KANAN ATAS) */
+        #btnKeluar {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: linear-gradient(180deg, #c9302c 0%, #7a1d1a 100%);
+            border: 1px solid #52100e;
+            color: white;
+            z-index: 1000;
+            padding: 8px 16px;
+            border-radius: 4px;
+            display: none;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+        }
+        #btnKeluar:hover {
+            background: linear-gradient(180deg, #e63935 0%, #99221f 100%);
+        }
+
         .modal {
             position: fixed; top:0; left:0; width:100%; height:100%;
             background: radial-gradient(ellipse at center, rgba(20,10,4,0.75) 0%, rgba(10,5,2,0.92) 100%);
@@ -185,6 +203,9 @@
 </head>
 <body>
 
+    <!-- Tombol Keluar Warna Merah (Pojok Kanan Atas) -->
+    <button id="btnKeluar">🚪 Keluar</button>
+
     <div id="modalLobi" class="modal">
         <div class="modal-box">
             <span class="eyebrow">Vereenigde Oostindische Compagnie</span>
@@ -211,7 +232,7 @@
             <p id="timerKuisText" style="font-weight: bold; color: #b8860b; font-size: 18px;">Sisa Waktu: 25 detik</p>
             <p id="teksPertanyaan" style="font-size: 17px; margin: 20px 0; font-weight: bold; font-family: 'EB Garamond', serif;"></p>
             <div id="containerPilihan" style="display: flex; flex-direction: column; gap: 8px;">
-                <!-- Tombol pilihan ganda akan otomatis masuk di sini -->
+                <!-- Tombol pilihan ganda -->
             </div>
         </div>
     </div>
@@ -247,7 +268,7 @@
             <h1 style="color:#2f4a22;">🏆 PERMAINAN SELESAI 🏆</h1>
             <h2 id="teksMenang"></h2>
             <p>Pemain lain telah kehabisan uang!</p>
-            <button onclick="location.reload()">Main Lagi</button>
+            <button onclick="keluarRuangan()">Main Lagi</button>
         </div>
     </div>
 
@@ -274,6 +295,14 @@
         const warnaPion = ['#7a2116', '#2e5d78', '#3c5233', '#b8860b', '#5c3a6b'];
         const papan = document.getElementById('papan');
 
+        // Buat ID unik unik untuk player browser (disimpan di LocalStorage)
+        let userId = localStorage.getItem('voc_userId');
+        if (!userId) {
+            userId = 'user_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('voc_userId', userId);
+        }
+
+        // Render Papan Monopoli
         for (let i = 0; i < 40; i++) {
             const kotak = document.createElement('div');
             kotak.className = 'kotak';
@@ -298,19 +327,50 @@
             papan.appendChild(kotak);
         }
 
+        // AUTO-REJOIN JIKA DI-REFRESH
+        const sessionTerakhir = JSON.parse(sessionStorage.getItem('voc_session'));
+        if (sessionTerakhir) {
+            socket.emit('joinRoom', { ...sessionTerakhir, userId });
+            document.getElementById('modalLobi').style.display = 'none';
+            document.getElementById('btnKeluar').style.display = 'block';
+        }
+
         document.getElementById('btnMain').onclick = () => {
             const nama = document.getElementById('inputNama').value || "Pemain";
             const room = document.getElementById('inputRoom').value || "VOC1";
             const level = document.getElementById('selectLevel').value;
-            socket.emit('joinRoom', { nama, room, role: 'PLAYER', level });
+            
+            const sessionData = { nama, room, role: 'PLAYER', level };
+            sessionStorage.setItem('voc_session', JSON.stringify(sessionData));
+
+            socket.emit('joinRoom', { ...sessionData, userId });
             document.getElementById('modalLobi').style.display = 'none';
+            document.getElementById('btnKeluar').style.display = 'block';
         }
         
         document.getElementById('btnNonton').onclick = () => {
             const nama = document.getElementById('inputNama').value || "Penonton";
             const room = document.getElementById('inputRoom').value || "VOC1";
-            socket.emit('joinRoom', { nama, room, role: 'SPECTATOR' });
+            
+            const sessionData = { nama, room, role: 'SPECTATOR' };
+            sessionStorage.setItem('voc_session', JSON.stringify(sessionData));
+
+            socket.emit('joinRoom', { ...sessionData, userId });
             document.getElementById('modalLobi').style.display = 'none';
+            document.getElementById('btnKeluar').style.display = 'block';
+        }
+
+        // LOGIKA TOMBOL KELUAR
+        document.getElementById('btnKeluar').onclick = () => {
+            if (confirm("Apakah kamu yakin ingin keluar dari permainan?")) {
+                keluarRuangan();
+            }
+        };
+
+        function keluarRuangan() {
+            sessionStorage.removeItem('voc_session');
+            socket.emit('leaveRoom');
+            location.reload();
         }
 
         document.getElementById('btnMulai').onclick = () => {
@@ -383,23 +443,18 @@
             document.getElementById('modalKartu').style.display = 'flex';
         });
 
-        /* ========================================= */
-        /* LOGIK KUIS BARU (TIMER & JAWAB)           */
-        /* ========================================= */
+        // LOGIKA KUIS DENGAN TIMER
         let kuisInterval = null;
 
         socket.on('tampilkanKuis', (data) => {
             let soal = data.soal;
             let sisaWaktu = data.waktu || 25; 
 
-            // Munculkan Modal Kuis
             let modal = document.getElementById('modalKuis');
             modal.style.display = 'flex';
 
-            // Masukkan teks soal
             document.getElementById('teksPertanyaan').innerText = `[${soal.level}] ${soal.pertanyaan}`;
 
-            // Bangun ulang tombol pilihan ganda
             let container = document.getElementById('containerPilihan');
             container.innerHTML = '';
             
@@ -415,7 +470,6 @@
                 container.appendChild(btn);
             });
 
-            // Urus Timer
             let timerText = document.getElementById('timerKuisText');
             if (kuisInterval) clearInterval(kuisInterval);
 
@@ -426,11 +480,10 @@
                 if (sisaWaktu <= 0) {
                     clearInterval(kuisInterval);
                     modal.style.display = 'none';
-                    socket.emit('jawabKuis', { idSoal: soal.id, indeksJawaban: -99 }); // Waktu habis dianggap salah
+                    socket.emit('jawabKuis', { idSoal: soal.id, indeksJawaban: -99 });
                 }
             }, 1000);
         });
-        /* ========================================= */
 
         socket.on('gameSelesai', (namaPemenang) => {
             document.getElementById('teksMenang').innerText = `PEMENANG: ${namaPemenang.toUpperCase()}`;

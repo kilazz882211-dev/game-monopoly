@@ -72,9 +72,10 @@ const TARIF_SEWA = { 1: 50, 2: 120, 3: 250 };
 
 io.on('connection', (socket) => {
 
-    socket.on('joinRoom', ({ nama, room, role, level }) => {
+    socket.on('joinRoom', ({ nama, room, role, level, userId }) => {
         socket.join(room);
         socket.roomCode = room;
+        socket.userId = userId;
         
         if (!rooms[room]) {
             rooms[room] = { status: 'WAITING', players: [], spectators: [], turnIndex: 0, kepemilikan: {} };
@@ -83,25 +84,75 @@ io.on('connection', (socket) => {
         const currentRoom = rooms[room];
 
         if (role === 'PLAYER') {
-            if (currentRoom.status === 'PLAYING') {
-                socket.emit('logAktivitas', `Game sudah dimulai, ${nama} masuk sebagai penonton.`);
-                currentRoom.spectators.push({ id: socket.id, nama: nama });
+            // Cek apakah player sudah ada sebelumnya (fitur RECONNECT / ANTI-REFRESH)
+            let existingPlayer = currentRoom.players.find(p => p.userId === userId || p.nama === nama);
+
+            if (existingPlayer) {
+                // Perbarui socket ID player lama dengan socket ID baru setelah refresh
+                const oldSocketId = existingPlayer.id;
+                existingPlayer.id = socket.id;
+
+                // Perbarui kepemilikan aset agar merujuk ke socket ID baru
+                for (let pos in currentRoom.kepemilikan) {
+                    if (currentRoom.kepemilikan[pos].pemilik === oldSocketId) {
+                        currentRoom.kepemilikan[pos].pemilik = socket.id;
+                    }
+                }
+                io.to(room).emit('logAktivitas', `🔄 ${nama} kembali ke permainan!`);
             } else {
-                currentRoom.players.push({ 
-                    id: socket.id, 
-                    nama: nama, 
-                    posisi: 0, 
-                    uang: 1000, 
-                    penjara: 0, 
-                    level: level || 'normal',
-                    jumlahKocok: 0 
-                });
+                if (currentRoom.status === 'PLAYING') {
+                    socket.emit('logAktivitas', `Game sudah dimulai, ${nama} masuk sebagai penonton.`);
+                    currentRoom.spectators.push({ id: socket.id, userId, nama });
+                } else {
+                    currentRoom.players.push({ 
+                        id: socket.id, 
+                        userId: userId,
+                        nama: nama, 
+                        posisi: 0, 
+                        uang: 1000, 
+                        penjara: 0, 
+                        level: level || 'normal',
+                        jumlahKocok: 0 
+                    });
+                }
             }
         } else {
-            currentRoom.spectators.push({ id: socket.id, nama: nama });
+            currentRoom.spectators.push({ id: socket.id, userId, nama });
         }
         
         io.to(room).emit('updateLayar', currentRoom);
+    });
+
+    // FITUR TOMBOL KELUAR
+    socket.on('leaveRoom', () => {
+        const roomCode = socket.roomCode;
+        if (!roomCode || !rooms[roomCode]) return;
+
+        const room = rooms[roomCode];
+
+        // Hapus aset properti pemain yang keluar
+        for (let pos in room.kepemilikan) {
+            if (room.kepemilikan[pos].pemilik === socket.id) {
+                delete room.kepemilikan[pos];
+            }
+        }
+
+        // Hapus dari daftar pemain / spectator
+        room.players = room.players.filter(p => p.id !== socket.id);
+        room.spectators = room.spectators.filter(s => s.id !== socket.id);
+
+        if (room.players.length > 0) {
+            if (room.turnIndex >= room.players.length) room.turnIndex = 0;
+        }
+
+        socket.leave(roomCode);
+        io.to(roomCode).emit('logAktivitas', `🚪 Seorang pemain telah keluar dari permainan.`);
+        
+        if (room.players.length === 1 && room.status === 'PLAYING') {
+            io.to(roomCode).emit('gameSelesai', room.players[0].nama);
+        } else {
+            io.to(roomCode).emit('updateLayar', room);
+        }
     });
 
     socket.on('mulaiGame', () => {
@@ -124,10 +175,8 @@ io.on('connection', (socket) => {
         const pemainAktif = room.players[room.turnIndex];
         if (pemainAktif.id !== socket.id) return;
 
-        // Tambah hitungan kocok dadu
         pemainAktif.jumlahKocok = (pemainAktif.jumlahKocok || 0) + 1;
 
-        // Cek jika kocokan ke-5 atau ke-6 (atau kelipatannya) -> Muncul pop-up Kuis dengan timer 25 detik
         if (pemainAktif.jumlahKocok % 5 === 0 || pemainAktif.jumlahKocok % 6 === 0) {
             let targetLevel = (pemainAktif.level || 'normal').toUpperCase();
             const soalFiltered = bankSoal.filter(s => s.level === targetLevel);
@@ -135,7 +184,7 @@ io.on('connection', (socket) => {
             
             socket.emit('tampilkanKuis', { soal: soalAcak, waktu: 25 });
             io.to(socket.roomCode).emit('logAktivitas', `❓ ${pemainAktif.nama} memicu Kuis Spesial (${targetLevel}) pada kocokan ke-${pemainAktif.jumlahKocok}!`);
-            return; // Hentikan fungsi agar tidak berjalan ke dadu
+            return;
         }
 
         let maxDadu = 2; 
