@@ -230,12 +230,12 @@ io.on('connection', (socket) => {
         if (kotakKartu.includes(pos)) {
             const kartuAcak = kartuKesempatan[Math.floor(Math.random() * kartuKesempatan.length)];
             pemainAktif.uang += kartuAcak.efekUang;
-            io.to(socket.roomCode).emit('tampilkanKartu', kartuAcak.teks);
+            socket.emit('tampilkanKartu', kartuAcak.teks); // <-- SUDAH DIGANTI (Pakai socket.emit)
             io.to(socket.roomCode).emit('logAktivitas', `🃏 ${pemainAktif.nama} mendapat kartu: ${kartuAcak.teks}`);
             cekBangkrutDanLanjut(room, socket.roomCode);
             return;
         }
-
+        
         if (pos !== 0 && pos !== 10 && pos !== 20) {
             const tanah = room.kepemilikan[pos];
             
